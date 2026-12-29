@@ -147,6 +147,44 @@ func NewHandler(cfg Config) http.HandlerFunc {
 	}
 }
 
+// NewLivenessHandler returns an http.HandlerFunc suitable for /livez probes.
+// It skips all dependency checks and always responds with 200 OK and status "up"
+// while the process is alive, including when maintenance mode is configured.
+func NewLivenessHandler(cfg Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			return
+		}
+
+		start := time.Now()
+		resp := Response{
+			ServiceName: cfg.ServiceName,
+			ServiceKey:  cfg.ServiceKey,
+			Environment: cfg.Environment,
+			Version:     cfg.Version,
+			Status:      StatusUp,
+			Timestamp:   time.Now().UTC().Format(time.RFC3339),
+			LatencyMs:   durationMs(time.Since(start)),
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodHead {
+			return
+		}
+		_ = json.NewEncoder(w).Encode(resp)
+	}
+}
+
+// NewReadinessHandler returns an http.HandlerFunc suitable for /readyz probes.
+// It evaluates configured dependency checks and maintenance mode using the same
+// semantics as NewHandler.
+func NewReadinessHandler(cfg Config) http.HandlerFunc {
+	return NewHandler(cfg)
+}
+
 func durationMs(d time.Duration) float64 {
 	return float64(d) / float64(time.Millisecond)
 }

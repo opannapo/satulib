@@ -279,3 +279,101 @@ func TestNewHandler_MaintenanceMode(t *testing.T) {
 		t.Fatalf("unexpected maintenance config: %+v", resp.Maintenance)
 	}
 }
+
+func TestNewLivenessHandler(t *testing.T) {
+	called := false
+	handler := NewLivenessHandler(Config{
+		ServiceName: "Liveness Service",
+		ServiceKey:  "live_svc",
+		Environment: "production",
+		Version:     "1.2.3",
+		Maintenance: &MaintenanceConfig{Title: "Planned Maintenance"},
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn: func(ctx context.Context) error {
+					called = true
+					return errors.New("db down")
+				},
+			},
+		},
+	})
+
+	// POST -> 405
+	postRec := httptest.NewRecorder()
+	handler(postRec, httptest.NewRequest(http.MethodPost, "/livez", nil))
+	if postRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST, got %d", postRec.Code)
+	}
+
+	// HEAD -> 200 empty body
+	headRec := httptest.NewRecorder()
+	handler(headRec, httptest.NewRequest(http.MethodHead, "/livez", nil))
+	if headRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for HEAD, got %d", headRec.Code)
+	}
+	if headRec.Body.Len() != 0 {
+		t.Fatalf("expected empty body for HEAD, got %d bytes", headRec.Body.Len())
+	}
+
+	// GET -> 200 up even with failing critical check and maintenance mode
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, "/livez", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /livez, got %d", rec.Code)
+	}
+	if called {
+		t.Fatal("expected /livez to skip all dependency checks")
+	}
+
+	var resp Response
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Status != StatusUp {
+		t.Fatalf("expected status %q, got %q", StatusUp, resp.Status)
+	}
+	if len(resp.Checks) != 0 {
+		t.Fatalf("expected no checks in /livez response, got %+v", resp.Checks)
+	}
+	if resp.Maintenance != nil {
+		t.Fatalf("expected nil maintenance in /livez response, got %+v", resp.Maintenance)
+	}
+}
+
+func TestNewReadinessHandler(t *testing.T) {
+	handlerDown := NewReadinessHandler(Config{
+		ServiceName: "Readiness Service",
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn:       func(ctx context.Context) error { return errors.New("down") },
+			},
+		},
+	})
+
+	recDown := httptest.NewRecorder()
+	handlerDown(recDown, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if recDown.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 when critical check fails, got %d", recDown.Code)
+	}
+
+	handlerUp := NewReadinessHandler(Config{
+		ServiceName: "Readiness Service",
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn:       func(ctx context.Context) error { return nil },
+			},
+		},
+	})
+
+	recUp := httptest.NewRecorder()
+	handlerUp(recUp, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if recUp.Code != http.StatusOK {
+		t.Fatalf("expected 200 when checks pass, got %d", recUp.Code)
+	}
+}

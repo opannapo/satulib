@@ -23,6 +23,7 @@ Library ini (`lib/healthcheck`) **wajib bersih dan tidak memiliki dependency ke 
 - **Decimal Latency:** `latency_ms` bertipe `float64` sehingga durasi sub-milidetik tetap terbaca akurat.
 - **Error Protection:** `ExposeErrors` default `false` — error mentah diganti dengan `"error details hidden by configuration"` agar tidak membocorkan IP, port, atau nama database internal.
 - **Maintenance Mode:** Mendukung `Maintenance *MaintenanceConfig` (default `nil`) untuk melaporkan status `maintenance` beserta detail jadwal tanpa menjalankan dependency check.
+- **Liveness vs Readiness:** Menyediakan `NewLivenessHandler` (`/livez`, selalu `200 OK` dengan `status: "up"` tanpa dependency check) dan `NewReadinessHandler` (`/readyz`, menjalankan dependency check seperti `NewHandler`).
 
 ---
 
@@ -285,6 +286,7 @@ This library (`lib/healthcheck`) **must remain clean with zero third-party depen
 - **Decimal Latency:** `latency_ms` is a `float64` so sub-millisecond durations remain accurate.
 - **Error Protection:** `ExposeErrors` defaults to `false` — raw errors are replaced with `"error details hidden by configuration"` to prevent leaking internal IPs, ports, or database names.
 - **Maintenance Mode:** Supports `Maintenance *MaintenanceConfig` (default `nil`) to report `maintenance` status with schedule details without running dependency checks.
+- **Liveness vs Readiness:** Provides `NewLivenessHandler` (`/livez`, always `200 OK` with `status: "up"` and no dependency checks) and `NewReadinessHandler` (`/readyz`, evaluates dependency checks using `NewHandler` semantics).
 
 ---
 
