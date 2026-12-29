@@ -44,15 +44,16 @@ type MaintenanceConfig struct {
 
 // Config configures the healthcheck HTTP handler.
 type Config struct {
-	ServiceName       string
-	ServiceKey        string
-	Environment       string
-	Version           string
-	DegradedThreshold time.Duration
-	Timeout           time.Duration
-	ExposeErrors      bool
-	Maintenance       *MaintenanceConfig
-	Checks            []Check
+	ServiceName           string
+	ServiceKey            string
+	Environment           string
+	Version               string
+	DegradedThreshold     time.Duration
+	Timeout               time.Duration
+	ExposeErrors          bool
+	Maintenance           *MaintenanceConfig
+	MaintenanceStatusCode int
+	Checks                []Check
 }
 
 // CheckResult represents the outcome of an individual dependency check.
@@ -85,6 +86,10 @@ func NewHandler(cfg Config) http.HandlerFunc {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = defaultTimeout
 	}
+	maintenanceStatusCode := cfg.MaintenanceStatusCode
+	if maintenanceStatusCode < 100 || maintenanceStatusCode > 599 {
+		maintenanceStatusCode = http.StatusOK
+	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -106,7 +111,7 @@ func NewHandler(cfg Config) http.HandlerFunc {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusOK)
+			w.WriteHeader(maintenanceStatusCode)
 			if r.Method == http.MethodHead {
 				return
 			}

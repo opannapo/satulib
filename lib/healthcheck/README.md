@@ -30,7 +30,7 @@ Library ini (`lib/healthcheck`) **wajib bersih dan tidak memiliki dependency ke 
 
 | Kondisi | `status` | HTTP Status Code |
 |---|---|---|
-| `Config.Maintenance != nil` | `maintenance` | `200 OK` |
+| `Config.Maintenance != nil` | `maintenance` | `MaintenanceStatusCode` (default `200 OK`, bisa diset mis. `503 Service Unavailable`) |
 | Semua check `up` dan `latency < DegradedThreshold` | `up` | `200 OK` |
 | Ada check non-critical (`Critical: false`) yang `down`, atau `latency >= DegradedThreshold` | `degraded` | `200 OK` |
 | Ada check critical (`Critical: true`) yang `down` | `down` | `503 Service Unavailable` |
@@ -40,6 +40,7 @@ Default:
 - `Timeout`: `10s`
 - `ExposeErrors`: `false`
 - `Maintenance`: `nil`
+- `MaintenanceStatusCode`: `0` (fallback ke `200 OK`; nilai di luar `100..599` juga fallback ke `200 OK`)
 
 ---
 
@@ -292,7 +293,7 @@ This library (`lib/healthcheck`) **must remain clean with zero third-party depen
 
 | Condition | `status` | HTTP Status Code |
 |---|---|---|
-| `Config.Maintenance != nil` | `maintenance` | `200 OK` |
+| `Config.Maintenance != nil` | `maintenance` | `MaintenanceStatusCode` (default `200 OK`, e.g. `503 Service Unavailable`) |
 | All checks `up` and `latency < DegradedThreshold` | `up` | `200 OK` |
 | Any non-critical (`Critical: false`) check `down`, or `latency >= DegradedThreshold` | `degraded` | `200 OK` |
 | Any critical (`Critical: true`) check `down` | `down` | `503 Service Unavailable` |
@@ -302,6 +303,7 @@ Defaults:
 - `Timeout`: `10s`
 - `ExposeErrors`: `false`
 - `Maintenance`: `nil`
+- `MaintenanceStatusCode`: `0` (falls back to `200 OK`; values outside `100..599` also fall back to `200 OK`)
 
 ---
 

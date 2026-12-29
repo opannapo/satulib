@@ -279,3 +279,65 @@ func TestNewHandler_MaintenanceMode(t *testing.T) {
 		t.Fatalf("unexpected maintenance config: %+v", resp.Maintenance)
 	}
 }
+
+func TestNewHandler_MaintenanceStatusCode(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     int
+		method   string
+		expected int
+	}{
+		{name: "default zero", code: 0, method: http.MethodGet, expected: http.StatusOK},
+		{name: "custom 503 GET", code: http.StatusServiceUnavailable, method: http.MethodGet, expected: http.StatusServiceUnavailable},
+		{name: "custom 503 HEAD", code: http.StatusServiceUnavailable, method: http.MethodHead, expected: http.StatusServiceUnavailable},
+		{name: "negative falls back to 200", code: -1, method: http.MethodGet, expected: http.StatusOK},
+		{name: "below 100 falls back to 200", code: 99, method: http.MethodGet, expected: http.StatusOK},
+		{name: "above 599 falls back to 200", code: 600, method: http.MethodGet, expected: http.StatusOK},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			handler := NewHandler(Config{
+				ServiceName:           "Maintenance Service",
+				Maintenance:           &MaintenanceConfig{Title: "Planned Maintenance"},
+				MaintenanceStatusCode: tc.code,
+				Checks: []Check{
+					{
+						Name:     "db",
+						Critical: true,
+						Fn: func(ctx context.Context) error {
+							called = true
+							return errors.New("should not run")
+						},
+					},
+				},
+			})
+
+			req := httptest.NewRequest(tc.method, "/health", nil)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+
+			if rec.Code != tc.expected {
+				t.Fatalf("expected status %d, got %d", tc.expected, rec.Code)
+			}
+			if called {
+				t.Fatal("expected checks to be skipped during maintenance mode")
+			}
+			if tc.method == http.MethodHead {
+				if rec.Body.Len() != 0 {
+					t.Fatalf("expected empty body for HEAD, got %d bytes", rec.Body.Len())
+				}
+				return
+			}
+
+			var resp Response
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+			if resp.Status != StatusMaintenance {
+				t.Fatalf("expected status %q, got %q", StatusMaintenance, resp.Status)
+			}
+		})
+	}
+}
