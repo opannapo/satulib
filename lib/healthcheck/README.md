@@ -23,6 +23,7 @@ Library ini (`lib/healthcheck`) **wajib bersih dan tidak memiliki dependency ke 
 - **Decimal Latency:** `latency_ms` bertipe `float64` sehingga durasi sub-milidetik tetap terbaca akurat.
 - **Error Protection:** `ExposeErrors` default `false` — error mentah diganti dengan `"error details hidden by configuration"` agar tidak membocorkan IP, port, atau nama database internal.
 - **Maintenance Mode:** Mendukung `Maintenance *MaintenanceConfig` (default `nil`) untuk melaporkan status `maintenance` beserta detail jadwal tanpa menjalankan dependency check.
+- **Cache, Singleflight & Background Check:** Mendukung `CacheTTL`, `Singleflight` (stdlib-only, tanpa dependency eksternal), `BackgroundInterval`, `Context`, serta `NewChecker` dengan `Close()` untuk mencegah probe storm ke dependency. Semua status termasuk `down` dan `degraded` di-cache selama `CacheTTL`, dan check bersama dijalankan dengan `context.Background()` + `Timeout` agar pembatalan satu caller tidak memengaruhi caller lain.
 
 ---
 
@@ -285,6 +286,7 @@ This library (`lib/healthcheck`) **must remain clean with zero third-party depen
 - **Decimal Latency:** `latency_ms` is a `float64` so sub-millisecond durations remain accurate.
 - **Error Protection:** `ExposeErrors` defaults to `false` — raw errors are replaced with `"error details hidden by configuration"` to prevent leaking internal IPs, ports, or database names.
 - **Maintenance Mode:** Supports `Maintenance *MaintenanceConfig` (default `nil`) to report `maintenance` status with schedule details without running dependency checks.
+- **Cache, Singleflight & Background Check:** Supports `CacheTTL`, `Singleflight` (stdlib-only, zero third-party dependencies), `BackgroundInterval`, `Context`, and `NewChecker` with `Close()` to prevent probe storms against dependencies. All statuses including `down` and `degraded` are cached for `CacheTTL`, and shared checks run with `context.Background()` + `Timeout` so one caller canceling does not affect other coalesced callers.
 
 ---
 
