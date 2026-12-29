@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -278,4 +280,175 @@ func TestNewHandler_MaintenanceMode(t *testing.T) {
 	if resp.Maintenance == nil || resp.Maintenance.Message != "Scheduled maintenance: database migration" {
 		t.Fatalf("unexpected maintenance config: %+v", resp.Maintenance)
 	}
+}
+
+func TestNewHandler_OnStatusChange(t *testing.T) {
+	type transition struct {
+		prev Status
+		curr Status
+	}
+
+	var (
+		criticalErr atomic.Bool
+		nonCritErr  atomic.Bool
+		events      []transition
+	)
+
+	handler := NewHandler(Config{
+		ServiceName: "Listener Service",
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn: func(ctx context.Context) error {
+					if criticalErr.Load() {
+						return errors.New("db down")
+					}
+					return nil
+				},
+			},
+			{
+				Name:     "cache",
+				Critical: false,
+				Fn: func(ctx context.Context) error {
+					if nonCritErr.Load() {
+						return errors.New("cache down")
+					}
+					return nil
+				},
+			},
+		},
+		OnStatusChange: func(prev, curr Status, resp Response) {
+			events = append(events, transition{prev: prev, curr: curr})
+			if resp.Status != curr {
+				t.Errorf("expected resp.Status %q, got %q", curr, resp.Status)
+			}
+		},
+	})
+
+	call := func() {
+		req := httptest.NewRequest(http.MethodGet, "/health", nil)
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+	}
+
+	// First check (up): must not fire listener.
+	call()
+	// Repeated up: must not fire listener.
+	call()
+	if len(events) != 0 {
+		t.Fatalf("expected 0 transitions initially, got %+v", events)
+	}
+
+	// up -> degraded
+	nonCritErr.Store(true)
+	call()
+	// degraded -> down
+	criticalErr.Store(true)
+	call()
+	// repeated down: must not fire listener
+	call()
+	// down -> up
+	criticalErr.Store(false)
+	nonCritErr.Store(false)
+	call()
+
+	expected := []transition{
+		{prev: StatusUp, curr: StatusDegraded},
+		{prev: StatusDegraded, curr: StatusDown},
+		{prev: StatusDown, curr: StatusUp},
+	}
+	if len(events) != len(expected) {
+		t.Fatalf("expected %d transitions, got %d: %+v", len(expected), len(events), events)
+	}
+	for i := range expected {
+		if events[i] != expected[i] {
+			t.Fatalf("transition[%d]: expected %+v, got %+v", i, expected[i], events[i])
+		}
+	}
+}
+
+func TestNewHandler_OnStatusChange_PanicAndClone(t *testing.T) {
+	var down atomic.Bool
+	handler := NewHandler(Config{
+		ServiceName: "Clone Service",
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn: func(ctx context.Context) error {
+					if down.Load() {
+						return errors.New("boom")
+					}
+					return nil
+				},
+			},
+		},
+		OnStatusChange: func(prev, curr Status, resp Response) {
+			if len(resp.Checks) > 0 {
+				resp.Checks[0].Name = "mutated"
+				resp.Checks[0].Status = "corrupted"
+			}
+			panic("listener panic")
+		},
+	})
+
+	// Initial check (no listener call).
+	handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/health", nil))
+
+	// Transition up -> down triggers mutation + panic.
+	down.Store(true)
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 despite listener panic, got %d", rec.Code)
+	}
+	var resp Response
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if len(resp.Checks) != 1 || resp.Checks[0].Name != "db" || resp.Checks[0].Status != StatusDown {
+		t.Fatalf("response was mutated by listener: %+v", resp.Checks)
+	}
+}
+
+func TestNewHandler_OnStatusChange_Concurrent(t *testing.T) {
+	var down atomic.Bool
+	var calls atomic.Int64
+
+	handler := NewHandler(Config{
+		ServiceName: "Concurrent Service",
+		Checks: []Check{
+			{
+				Name:     "db",
+				Critical: true,
+				Fn: func(ctx context.Context) error {
+					if down.Load() {
+						return errors.New("down")
+					}
+					return nil
+				},
+			},
+		},
+		OnStatusChange: func(prev, curr Status, resp Response) {
+			calls.Add(1)
+		},
+	})
+
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if i%2 == 0 {
+				down.Store(true)
+			} else {
+				down.Store(false)
+			}
+			rec := httptest.NewRecorder()
+			handler(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		}(i)
+	}
+	wg.Wait()
 }

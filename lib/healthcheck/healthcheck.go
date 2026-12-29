@@ -53,6 +53,7 @@ type Config struct {
 	ExposeErrors      bool
 	Maintenance       *MaintenanceConfig
 	Checks            []Check
+	OnStatusChange    func(prev, curr Status, resp Response)
 }
 
 // CheckResult represents the outcome of an individual dependency check.
@@ -76,6 +77,48 @@ type Response struct {
 	Checks      []CheckResult      `json:"checks,omitempty"`
 }
 
+type statusTracker struct {
+	mu       sync.Mutex
+	last     Status
+	onChange func(prev, curr Status, resp Response)
+}
+
+func (t *statusTracker) record(curr Status, resp Response) {
+	if t.onChange == nil {
+		return
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	prev := t.last
+	t.last = curr
+	if prev == "" || prev == curr {
+		return
+	}
+
+	cloned := cloneResponse(resp)
+	func() {
+		defer func() {
+			_ = recover()
+		}()
+		t.onChange(prev, curr, cloned)
+	}()
+}
+
+func cloneResponse(resp Response) Response {
+	cloned := resp
+	if resp.Checks != nil {
+		cloned.Checks = make([]CheckResult, len(resp.Checks))
+		copy(cloned.Checks, resp.Checks)
+	}
+	if resp.Maintenance != nil {
+		m := *resp.Maintenance
+		cloned.Maintenance = &m
+	}
+	return cloned
+}
+
 // NewHandler returns an http.HandlerFunc that executes configured health checks
 // concurrently and responds with a JSON health status payload.
 func NewHandler(cfg Config) http.HandlerFunc {
@@ -85,6 +128,8 @@ func NewHandler(cfg Config) http.HandlerFunc {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = defaultTimeout
 	}
+
+	tracker := &statusTracker{onChange: cfg.OnStatusChange}
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -136,6 +181,8 @@ func NewHandler(cfg Config) http.HandlerFunc {
 			LatencyMs:   durationMs(totalLatency),
 			Checks:      results,
 		}
+
+		tracker.record(overallStatus, resp)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
