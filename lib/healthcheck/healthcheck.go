@@ -28,9 +28,10 @@ type CheckFunc func(ctx context.Context) error
 
 // Check defines a named dependency check.
 type Check struct {
-	Name     string
-	Critical bool
-	Fn       CheckFunc
+	Name         string
+	Critical     bool
+	ErrorMessage string
+	Fn           CheckFunc
 }
 
 // MaintenanceConfig defines planned maintenance details returned when a service is in maintenance mode.
@@ -151,6 +152,16 @@ func durationMs(d time.Duration) float64 {
 	return float64(d) / float64(time.Millisecond)
 }
 
+func resolveCheckError(customMsg, rawMsg string, exposeErrors bool) string {
+	if customMsg != "" {
+		return customMsg
+	}
+	if exposeErrors {
+		return rawMsg
+	}
+	return hiddenErrorMessage
+}
+
 func runChecks(ctx context.Context, checks []Check, exposeErrors bool) []CheckResult {
 	if len(checks) == 0 {
 		return nil
@@ -168,33 +179,23 @@ func runChecks(ctx context.Context, checks []Check, exposeErrors bool) []CheckRe
 			chkStart := time.Now()
 
 			if c.Fn == nil {
-				res := CheckResult{
+				out <- CheckResult{
 					Name:      c.Name,
 					Status:    StatusDown,
 					LatencyMs: durationMs(time.Since(chkStart)),
+					Error:     resolveCheckError(c.ErrorMessage, "check function is nil", exposeErrors),
 				}
-				if exposeErrors {
-					res.Error = "check function is nil"
-				} else {
-					res.Error = hiddenErrorMessage
-				}
-				out <- res
 				return
 			}
 
 			defer func() {
 				if r := recover(); r != nil {
-					res := CheckResult{
+					out <- CheckResult{
 						Name:      c.Name,
 						Status:    StatusDown,
 						LatencyMs: durationMs(time.Since(chkStart)),
+						Error:     resolveCheckError(c.ErrorMessage, fmt.Sprintf("panic: %v", r), exposeErrors),
 					}
-					if exposeErrors {
-						res.Error = fmt.Sprintf("panic: %v", r)
-					} else {
-						res.Error = hiddenErrorMessage
-					}
-					out <- res
 				}
 			}()
 
@@ -208,11 +209,7 @@ func runChecks(ctx context.Context, checks []Check, exposeErrors bool) []CheckRe
 			}
 			if err != nil {
 				res.Status = StatusDown
-				if exposeErrors {
-					res.Error = err.Error()
-				} else {
-					res.Error = hiddenErrorMessage
-				}
+				res.Error = resolveCheckError(c.ErrorMessage, err.Error(), exposeErrors)
 			}
 			out <- res
 		}(chk, ch)
@@ -224,17 +221,12 @@ func runChecks(ctx context.Context, checks []Check, exposeErrors bool) []CheckRe
 		case res := <-ch:
 			results[i] = res
 		case <-ctx.Done():
-			res := CheckResult{
+			results[i] = CheckResult{
 				Name:      checks[i].Name,
 				Status:    StatusDown,
 				LatencyMs: 0,
+				Error:     resolveCheckError(checks[i].ErrorMessage, ctx.Err().Error(), exposeErrors),
 			}
-			if exposeErrors {
-				res.Error = ctx.Err().Error()
-			} else {
-				res.Error = hiddenErrorMessage
-			}
-			results[i] = res
 		}
 	}
 

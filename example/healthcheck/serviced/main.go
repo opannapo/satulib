@@ -47,7 +47,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", healthcheck.NewHandler(healthcheck.Config{
-		ServiceName:       "Service D",
+		ServiceName:       "ServiceD",
 		ServiceKey:        "serviced_url",
 		Environment:       "production",
 		Version:           "1.0.0",

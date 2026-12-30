@@ -21,7 +21,7 @@ Library ini (`lib/healthcheck`) **wajib bersih dan tidak memiliki dependency ke 
 - **Panic & Nil Safe:** `Check.Fn == nil` dan panic di dalam check otomatis ditangani (`recover()`) dan dilaporkan sebagai `down` tanpa menjatuhkan service.
 - **Timeout Safe:** Check yang hang dan tidak menghormati `ctx.Done()` tidak akan memblokir handler melewati `Timeout`.
 - **Decimal Latency:** `latency_ms` bertipe `float64` sehingga durasi sub-milidetik tetap terbaca akurat.
-- **Error Protection:** `ExposeErrors` default `false` — error mentah diganti dengan `"error details hidden by configuration"` agar tidak membocorkan IP, port, atau nama database internal.
+- **Error Protection & Custom Error:** `ExposeErrors` default `false` — error mentah diganti dengan `"error details hidden by configuration"` agar tidak membocorkan IP, port, atau nama database internal. Anda juga dapat mengisi `Check.ErrorMessage` untuk menampilkan pesan error kustom yang aman.
 - **Maintenance Mode:** Mendukung `Maintenance *MaintenanceConfig` (default `nil`) untuk melaporkan status `maintenance` beserta detail jadwal tanpa menjalankan dependency check.
 
 ---
@@ -96,9 +96,10 @@ func main() {
 		ExposeErrors:      false, // default false; set true hanya untuk dev/internal
 		Checks: []healthcheck.Check{
 			{
-				Name:     "postgres",
-				Critical: true,
-				Fn:       healthcheck.PostgresCheck(db),
+				Name:         "postgres",
+				Critical:     true,
+				ErrorMessage: "primary database unavailable",
+				Fn:           healthcheck.PostgresCheck(db),
 			},
 			{
 				Name:     "redis",
@@ -283,7 +284,7 @@ This library (`lib/healthcheck`) **must remain clean with zero third-party depen
 - **Panic & Nil Safe:** `Check.Fn == nil` and panics inside checks are automatically recovered and reported as `down` without crashing the service.
 - **Timeout Safe:** Hanging checks that ignore `ctx.Done()` will not block the handler past `Timeout`.
 - **Decimal Latency:** `latency_ms` is a `float64` so sub-millisecond durations remain accurate.
-- **Error Protection:** `ExposeErrors` defaults to `false` — raw errors are replaced with `"error details hidden by configuration"` to prevent leaking internal IPs, ports, or database names.
+- **Error Protection & Custom Error:** `ExposeErrors` defaults to `false` — raw errors are replaced with `"error details hidden by configuration"` to prevent leaking internal IPs, ports, or database names. You can also set `Check.ErrorMessage` to return a safe custom error message.
 - **Maintenance Mode:** Supports `Maintenance *MaintenanceConfig` (default `nil`) to report `maintenance` status with schedule details without running dependency checks.
 
 ---
@@ -358,9 +359,10 @@ func main() {
 		ExposeErrors:      false, // default false; set true only for dev/internal
 		Checks: []healthcheck.Check{
 			{
-				Name:     "postgres",
-				Critical: true,
-				Fn:       healthcheck.PostgresCheck(db),
+				Name:         "postgres",
+				Critical:     true,
+				ErrorMessage: "primary database unavailable",
+				Fn:           healthcheck.PostgresCheck(db),
 			},
 			{
 				Name:     "redis",

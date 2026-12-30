@@ -12,7 +12,7 @@ import (
 
 func TestNewHandler_AllUp(t *testing.T) {
 	handler := NewHandler(Config{
-		ServiceName: "SATUSEHAT Auth",
+		ServiceName: "Auth",
 		ServiceKey:  "auth_url",
 		Environment: "production",
 		Version:     "1.0.0",
@@ -44,7 +44,7 @@ func TestNewHandler_AllUp(t *testing.T) {
 
 func TestNewHandler_NonCriticalFailureDegraded(t *testing.T) {
 	handler := NewHandler(Config{
-		ServiceName: "SATUSEHAT FHIR R4",
+		ServiceName: "FHIR R4",
 		ServiceKey:  "base_url",
 		Checks: []Check{
 			{Name: "db", Critical: true, Fn: func(ctx context.Context) error { return nil }},
@@ -71,7 +71,7 @@ func TestNewHandler_NonCriticalFailureDegraded(t *testing.T) {
 
 func TestNewHandler_CriticalFailureDown(t *testing.T) {
 	handler := NewHandler(Config{
-		ServiceName: "SATUSEHAT Master Data",
+		ServiceName: "Master Data",
 		ServiceKey:  "masterdata",
 		Checks: []Check{
 			{Name: "db", Critical: true, Fn: func(ctx context.Context) error { return errors.New("connection refused") }},
@@ -277,5 +277,138 @@ func TestNewHandler_MaintenanceMode(t *testing.T) {
 	}
 	if resp.Maintenance == nil || resp.Maintenance.Message != "Scheduled maintenance: database migration" {
 		t.Fatalf("unexpected maintenance config: %+v", resp.Maintenance)
+	}
+}
+
+func TestNewHandler_CustomErrorMessage(t *testing.T) {
+	tests := []struct {
+		name         string
+		exposeErrors bool
+		checks       []Check
+		wantStatus   Status
+		wantHTTPCode int
+		wantErrors   []string
+	}{
+		{
+			name:         "custom error overrides hidden error when ExposeErrors is false",
+			exposeErrors: false,
+			checks: []Check{
+				{
+					Name:         "db-with-custom",
+					Critical:     true,
+					ErrorMessage: "primary database unavailable",
+					Fn:           func(ctx context.Context) error { return errors.New("dial tcp 10.0.0.5:5432: refused") },
+				},
+				{
+					Name:     "redis-without-custom",
+					Critical: false,
+					Fn:       func(ctx context.Context) error { return errors.New("dial tcp 10.0.0.6:6379: refused") },
+				},
+				{
+					Name:         "healthy-with-custom",
+					Critical:     false,
+					ErrorMessage: "should not appear when up",
+					Fn:           func(ctx context.Context) error { return nil },
+				},
+			},
+			wantStatus:   StatusDown,
+			wantHTTPCode: http.StatusServiceUnavailable,
+			wantErrors:   []string{"primary database unavailable", hiddenErrorMessage, ""},
+		},
+		{
+			name:         "custom error overrides raw error when ExposeErrors is true",
+			exposeErrors: true,
+			checks: []Check{
+				{
+					Name:         "nil-with-custom",
+					Critical:     false,
+					ErrorMessage: "custom nil message",
+					Fn:           nil,
+				},
+				{
+					Name:         "panic-with-custom",
+					Critical:     false,
+					ErrorMessage: "custom panic message",
+					Fn:           func(ctx context.Context) error { panic("unexpected nil pointer") },
+				},
+				{
+					Name:     "raw-error-without-custom",
+					Critical: false,
+					Fn:       func(ctx context.Context) error { return errors.New("raw internal error") },
+				},
+			},
+			wantStatus:   StatusDegraded,
+			wantHTTPCode: http.StatusOK,
+			wantErrors:   []string{"custom nil message", "custom panic message", "raw internal error"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := NewHandler(Config{
+				ServiceName:  "Custom Error Service",
+				ExposeErrors: tc.exposeErrors,
+				Checks:       tc.checks,
+			})
+
+			req := httptest.NewRequest(http.MethodGet, "/health", nil)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+
+			if rec.Code != tc.wantHTTPCode {
+				t.Fatalf("expected HTTP %d, got %d", tc.wantHTTPCode, rec.Code)
+			}
+
+			var resp Response
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+			if resp.Status != tc.wantStatus {
+				t.Fatalf("expected status %q, got %q", tc.wantStatus, resp.Status)
+			}
+			if len(resp.Checks) != len(tc.wantErrors) {
+				t.Fatalf("expected %d checks, got %d", len(tc.wantErrors), len(resp.Checks))
+			}
+			for i, wantErr := range tc.wantErrors {
+				if resp.Checks[i].Error != wantErr {
+					t.Errorf("check[%d] (%s): expected error %q, got %q", i, resp.Checks[i].Name, wantErr, resp.Checks[i].Error)
+				}
+			}
+		})
+	}
+}
+
+func TestNewHandler_CustomErrorMessageOnTimeout(t *testing.T) {
+	handler := NewHandler(Config{
+		ServiceName:  "Timeout Custom Error",
+		Timeout:      20 * time.Millisecond,
+		ExposeErrors: false,
+		Checks: []Check{
+			{
+				Name:         "hanging-with-custom",
+				Critical:     true,
+				ErrorMessage: "dependency timed out",
+				Fn: func(ctx context.Context) error {
+					time.Sleep(150 * time.Millisecond)
+					return nil
+				},
+			},
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", rec.Code)
+	}
+
+	var resp Response
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.Checks[0].Error != "dependency timed out" {
+		t.Fatalf("expected custom timeout error %q, got %q", "dependency timed out", resp.Checks[0].Error)
 	}
 }

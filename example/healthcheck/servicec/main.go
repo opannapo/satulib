@@ -48,12 +48,13 @@ func main() {
 		ExposeErrors:      true,
 		Checks: []healthcheck.Check{
 			{
-				Name:     "starrocks-sne",
-				Critical: true,
-				Fn:       healthcheck.StarRocksCheck(srDB),
+				Name:         "starrocks-sne",
+				Critical:     true,
+				ErrorMessage: "starrocks analytics database unavailable",
+				Fn:           healthcheck.StarRocksCheck(srDB),
 			},
 			{
-				Name:     "google",
+				Name:     "s-google",
 				Critical: false,
 				Fn: healthcheck.HTTPCheck(healthcheck.HTTPConfig{
 					Method: healthcheck.HTTPMethodGET,

@@ -49,8 +49,9 @@ func main() {
 		Timeout:           10 * time.Second,
 		Checks: []healthcheck.Check{
 			{
-				Name:     "redis",
-				Critical: true,
+				Name:         "redis",
+				Critical:     true,
+				ErrorMessage: "redis cache unavailable",
 				Fn: healthcheck.General(func(ctx context.Context) error {
 					return rdb.Ping(ctx).Err()
 				}),

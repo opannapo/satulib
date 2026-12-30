@@ -46,9 +46,10 @@ func main() {
 		Timeout:           10 * time.Second,
 		Checks: []healthcheck.Check{
 			{
-				Name:     "postgres-livewell",
-				Critical: true,
-				Fn:       healthcheck.PostgresCheck(pg1),
+				Name:         "postgres-livewell",
+				Critical:     true,
+				ErrorMessage: "primary livewell database unreachable",
+				Fn:           healthcheck.PostgresCheck(pg1),
 			},
 			{
 				Name:     "postgres-pst",
