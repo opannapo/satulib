@@ -17,17 +17,18 @@ Kumpulan common Go library standar untuk digunakan di seluruh microservice.
 Setiap library berdiri sebagai Go module independen:
 
 ```bash
-go get github.com/opannapo/statulib/lib/healthcheck@latest
+go get github.com/opannapo/satulib/lib/healthcheck@latest
 go mod tidy
 # atau download module secara eksplisit
-go mod download github.com/opannapo/statulib/lib/healthcheck
+go mod download github.com/opannapo/satulib/lib/healthcheck
 ```
 
 ## Menjalankan Semua Unit Test
 
 ```bash
-cd lib
-go test -v -race ./...
+make test
+# atau jalankan manual per module
+for mod in lib/*/go.mod; do (cd "$(dirname "$mod")" && go test -v -race ./...); done
 ```
 
 ---
@@ -53,15 +54,16 @@ A collection of standard common Go libraries for microservices.
 Each library is an independent Go module:
 
 ```bash
-go get github.com/opannapo/statulib/lib/healthcheck@latest
+go get github.com/opannapo/satulib/lib/healthcheck@latest
 go mod tidy
 # or explicitly download the module
-go mod download github.com/opannapo/statulib/lib/healthcheck
+go mod download github.com/opannapo/satulib/lib/healthcheck
 ```
 
 ## Running All Unit Tests
 
 ```bash
-cd lib
-go test -v -race ./...
+make test
+# or run manually per module
+for mod in lib/*/go.mod; do (cd "$(dirname "$mod")" && go test -v -race ./...); done
 ```

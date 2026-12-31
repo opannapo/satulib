@@ -1,10 +1,10 @@
 module servicec
 
-go 1.26.11
+go 1.26.0
 
 require (
 	github.com/go-sql-driver/mysql v1.11.0
-	github.com/opannapo/statulib/lib/healthcheck v0.0.0
+	github.com/opannapo/satulib/lib/healthcheck v0.0.0
 	github.com/redis/go-redis/v9 v9.24.1
 )
 
@@ -15,4 +15,4 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 )
 
-replace github.com/opannapo/statulib/lib/healthcheck => ./../../../lib/healthcheck
+replace github.com/opannapo/satulib/lib/healthcheck => ./../../../lib/healthcheck

@@ -1,3 +1,3 @@
-module github.com/opannapo/statulib/lib/healthcheck
+module github.com/opannapo/satulib/lib/healthcheck
 
-go 1.26.11
+go 1.22

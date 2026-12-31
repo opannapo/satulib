@@ -59,10 +59,10 @@ Default:
 ## Instalasi
 
 ```bash
-go get github.com/opannapo/statulib/lib/healthcheck@latest
+go get github.com/opannapo/satulib/lib/healthcheck@latest
 go mod tidy
 # atau untuk download dependency secara eksplisit
-go mod download github.com/opannapo/statulib/lib/healthcheck
+go mod download github.com/opannapo/satulib/lib/healthcheck
 ```
 
 ---
@@ -79,7 +79,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/opannapo/statulib/lib/healthcheck"
+	"github.com/opannapo/satulib/lib/healthcheck"
 )
 
 func main() {
@@ -255,7 +255,7 @@ Di folder `example/healthcheck/` tersedia 4 contoh service:
 ## Menjalankan Unit Test
 
 ```bash
-cd lib
+cd lib/healthcheck
 go test -v -race ./...
 ```
 
@@ -322,10 +322,10 @@ Defaults:
 ## Installation
 
 ```bash
-go get github.com/opannapo/statulib/lib/healthcheck@latest
+go get github.com/opannapo/satulib/lib/healthcheck@latest
 go mod tidy
 # or explicitly download the module
-go mod download github.com/opannapo/statulib/lib/healthcheck
+go mod download github.com/opannapo/satulib/lib/healthcheck
 ```
 
 ---
@@ -342,7 +342,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/opannapo/statulib/lib/healthcheck"
+	"github.com/opannapo/satulib/lib/healthcheck"
 )
 
 func main() {
@@ -422,6 +422,6 @@ Four example services are available under `example/healthcheck/`:
 ## Running Unit Tests
 
 ```bash
-cd lib
+cd lib/healthcheck
 go test -v -race ./...
 ```

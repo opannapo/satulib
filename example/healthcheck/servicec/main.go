@@ -9,7 +9,7 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
-	"github.com/opannapo/statulib/lib/healthcheck"
+	"github.com/opannapo/satulib/lib/healthcheck"
 	"github.com/redis/go-redis/v9"
 )
 
